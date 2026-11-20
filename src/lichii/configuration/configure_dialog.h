@@ -37,6 +37,7 @@ class ConfigureMicrophone;
 class ConfigureProfileManager;
 class ConfigureSystem;
 class ConfigureNetwork;
+class ConfigureCloudSync;
 class ConfigureUi;
 class ConfigureWeb;
 
@@ -129,6 +130,11 @@ private:
     void BuildGraphics(int graphics);
     void BuildControls(int category, int shortcuts);
     void BuildShortcuts(int shortcuts);
+    // Google Drive sync: the Everyday section and its Advanced rows, bound to cloud_sync_tab.
+    void BuildCloudSync(int library);
+    void BuildCloudSyncAdvanced(int library);
+    // Sign in, sign out, Sync now and Copy code, shown as the account state allows.
+    QWidget* CloudSyncButtons();
     void BuildSystem(int system_page);
     void BuildProfiles(int profiles);
     void RebuildProfiles();
@@ -189,6 +195,7 @@ private:
 
     LazyTab<ConfigureApplets> applets_tab;
     LazyTab<ConfigureAudio> audio_tab;
+    LazyTab<ConfigureCloudSync> cloud_sync_tab;
     LazyTab<ConfigureCpu> cpu_tab;
     LazyTab<ConfigureDebugTab> debug_tab_tab;
     LazyTab<ConfigureFilesystem> filesystem_tab;

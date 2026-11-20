@@ -147,6 +147,8 @@ add_executable(lichii
     configuration/configure_ringcon.cpp
     configuration/configure_ringcon.h
     configuration/configure_ringcon.ui
+    configuration/configure_cloud_sync.cpp
+    configuration/configure_cloud_sync.h
     configuration/configure_network.cpp
     configuration/configure_network.h
     configuration/configure_network.ui
@@ -291,6 +293,7 @@ add_executable(lichii
     data_dialog.h data_dialog.cpp
     ryujinx_dialog.h ryujinx_dialog.cpp
     main_window.h main_window.cpp main.ui
+    cloud_sync_controller.h cloud_sync_controller.cpp
 
     configuration/system/new_user_dialog.h configuration/system/new_user_dialog.cpp configuration/system/new_user_dialog.ui
     configuration/system/profile_avatar_dialog.h configuration/system/profile_avatar_dialog.cpp
@@ -298,6 +301,7 @@ add_executable(lichii
 
     render/performance_overlay.h render/performance_overlay.cpp
     updater/update_dialog.h updater/update_dialog.cpp updater/update_dialog.ui
+    util/relaunch_wait.h
     game/common.h
     game/carousel.h game/carousel.cpp
 )

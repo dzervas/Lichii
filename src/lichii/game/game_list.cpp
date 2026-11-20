@@ -31,6 +31,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 #include <qlayoutitem.h>
 
+#include "common/settings.h"
 #include "common/common_types.h"
 #include "common/fs/fs_util.h"
 #include "common/logging.h"
@@ -620,6 +621,27 @@ QString GameList::GameTitle(u64 program_id) const {
     return title;
 }
 
+std::vector<std::pair<u64, QString>> GameList::GameTitles() const {
+    std::vector<std::pair<u64, QString>> titles;
+    const std::function<void(const QStandardItem*)> visit = [&](const QStandardItem* parent) {
+        for (int row = 0; row < parent->rowCount(); ++row) {
+            const QStandardItem* item = parent->child(row);
+            const u64 program_id = item->data(GameListItemPath::ProgramIdRole).toULongLong();
+            if (item->data(GameListItem::TypeRole).value<GameListItemType>() ==
+                    GameListItemType::Game &&
+                program_id != 0 &&
+                std::ranges::none_of(titles, [program_id](const auto& title) {
+                    return title.first == program_id;
+                })) {
+                titles.emplace_back(program_id, item->data(GameListItemPath::TitleRole).toString());
+            }
+            visit(item);
+        }
+    };
+    visit(item_model->invisibleRootItem());
+    return titles;
+}
+
 void GameList::QueueArtworkLookups() {
     if (UISettings::values.steamgriddb_api_key.GetValue().empty()) {
         return;
@@ -965,6 +987,7 @@ void GameList::AddGamePopup(Spotlight::Menu& context_menu, u64 program_id, const
     QAction* open_mod_location = open_folder->addAction(tr("Mods"));
     QAction* open_transferable_shader_cache =
         open_folder->addAction(tr("Transferable pipeline cache"));
+    QAction* sync_save = add(context_menu, tr("Sync save with Google Drive"), u"arrows-down-up");
     QMenu* updates = group(context_menu, tr("Updates and DLC"), u"cloud-arrow-down");
     updates->menuAction()->setVisible(program_id != 0);
     QAction* remove_update = updates->addAction(tr("Remove installed update"));
@@ -1078,6 +1101,7 @@ void GameList::AddGamePopup(Spotlight::Menu& context_menu, u64 program_id, const
     favorite->setCheckable(true);
     favorite->setChecked(UISettings::values.favorited_ids.contains(program_id));
     open_save_location->setVisible(program_id != 0);
+    sync_save->setVisible(program_id != 0 && Settings::values.cloud_sync_enabled.GetValue());
     open_mod_location->setVisible(program_id != 0);
     open_transferable_shader_cache->setVisible(program_id != 0);
     prepare_shaders->setVisible(program_id != 0);
@@ -1093,6 +1117,8 @@ void GameList::AddGamePopup(Spotlight::Menu& context_menu, u64 program_id, const
     connect(open_save_location, &QAction::triggered, this, [this, program_id, path]() {
         emit OpenFolderRequested(program_id, GameListOpenTarget::SaveData, path);
     });
+    connect(sync_save, &QAction::triggered, this,
+            [this, program_id] { emit SyncSaveRequested(program_id, GameTitle(program_id)); });
     connect(start_game, &QAction::triggered, this,
             [this, path]() { emit BootGame(QString::fromStdString(path), StartGameType::Normal); });
     connect(start_game_global, &QAction::triggered, this,

@@ -37,6 +37,7 @@ struct LauncherActions {
     QAction* list;
     QMenu* artwork_size;
     QMenu* tools;
+    QAction* cloud_sync;
     QMenu* multiplayer;
     QMenu* help;
 };
@@ -56,6 +57,8 @@ public:
 
 signals:
     void RescanRequested();
+    /// The menu with Tools, Google Drive and Multiplayer is about to open.
+    void MoreMenuAboutToShow();
 
 protected:
     void changeEvent(QEvent* event) override;
