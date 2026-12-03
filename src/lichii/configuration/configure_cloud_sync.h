@@ -25,15 +25,35 @@ class System;
 }
 
 // Google Drive sync settings: on or off, whether the web service login syncs, the Google account,
-// the OAuth client, which Drive profile each local profile syncs as, and "Sync now".
+// the OAuth client, which Drive profile each local profile syncs as, and "Sync now". The settings
+// dialog shows it as Spotlight rows bound to its controls (ConfigureDialog::BuildCloudSync).
 class ConfigureCloudSync : public QWidget {
     Q_OBJECT
 
 public:
+    enum class Tone { Info, Success, Warning, Error };
+
     explicit ConfigureCloudSync(Core::System& system, QWidget* parent = nullptr);
     ~ConfigureCloudSync() override;
 
     void ApplyConfiguration();
+
+    QString AccountStatus() const;
+    Tone AccountTone() const {
+        return account_tone;
+    }
+    bool SigningIn() const {
+        return signing_in;
+    }
+    bool SignedIn() const;
+    QString ClientStatus() const;
+    QString LinkStatus() const;
+    // Fills the local picker again (profiles may have changed) and shows the current state.
+    void Refresh();
+
+signals:
+    // The account, link or sync state shown changed.
+    void Changed();
 
 private:
     void changeEvent(QEvent* event) override;
@@ -51,6 +71,7 @@ private:
     void Link();
     // Shows the sign-in state and the selected profile's link, and enables what can be used now.
     void UpdateState();
+    void SetAccountStatus(const QString& text, Tone tone);
 
     Core::System& system;
     std::stop_source sign_in_stop;
@@ -58,6 +79,7 @@ private:
     // The code to enter at Google while signing in.
     QString user_code;
     bool busy{};
+    Tone account_tone{Tone::Info};
 
     QCheckBox* enabled;
     QLabel* description;

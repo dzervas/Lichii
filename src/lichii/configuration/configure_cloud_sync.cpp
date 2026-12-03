@@ -34,6 +34,7 @@
 #include "frontend_common/cloud_sync/sync_engine.h"
 #include "lichii/cloud_sync_controller.h"
 #include "lichii/configuration/configure_cloud_sync.h"
+#include "lichii/spotlight/dialog.h"
 
 namespace CloudSync = FrontendCommon::CloudSync;
 
@@ -153,6 +154,22 @@ ConfigureCloudSync::ConfigureCloudSync(Core::System& system_, QWidget* parent)
             controller->SyncAll();
         }
     });
+    for (const auto& [widget, name] : std::initializer_list<std::pair<QWidget*, const char*>>{
+             {enabled, "cloud_sync_enabled"},
+             {web_service, "cloud_sync_web_service"},
+             {sign_in, "cloud_sync_sign_in"},
+             {sign_out, "cloud_sync_sign_out"},
+             {copy_code, "cloud_sync_copy_code"},
+             {advanced_toggle, "cloud_sync_advanced"},
+             {import_client, "cloud_sync_import_client"},
+             {local_profile, "cloud_sync_local_profile"},
+             {remote_profile, "cloud_sync_remote_profile"},
+             {load_remote, "cloud_sync_load_remote"},
+             {link, "cloud_sync_link"},
+             {sync_now, "cloud_sync_now"},
+         }) {
+        widget->setObjectName(QLatin1String(name));
+    }
     const bool imported = CloudSync::ClientImported();
     advanced_toggle->setChecked(imported);
     advanced->setVisible(imported);
@@ -179,9 +196,35 @@ void ConfigureCloudSync::changeEvent(QEvent* event) {
 }
 
 void ConfigureCloudSync::showEvent(QShowEvent* event) {
+    Refresh();
+    QWidget::showEvent(event);
+}
+
+void ConfigureCloudSync::Refresh() {
     ShowLocalProfiles();
     UpdateState();
-    QWidget::showEvent(event);
+}
+
+QString ConfigureCloudSync::AccountStatus() const {
+    return account_status->text();
+}
+
+bool ConfigureCloudSync::SignedIn() const {
+    return CloudSync::SignedInSnapshot();
+}
+
+QString ConfigureCloudSync::ClientStatus() const {
+    return client_status->text();
+}
+
+QString ConfigureCloudSync::LinkStatus() const {
+    return link_status->text();
+}
+
+void ConfigureCloudSync::SetAccountStatus(const QString& text, Tone tone) {
+    account_status->setText(text);
+    account_tone = tone;
+    emit Changed();
 }
 
 void ConfigureCloudSync::RetranslateUI() {
@@ -251,7 +294,7 @@ void ConfigureCloudSync::SignIn() {
     sign_in_stop = std::stop_source{};
     signing_in = true;
     user_code.clear();
-    account_status->setText(tr("Asking Google for a sign-in code..."));
+    SetAccountStatus(tr("Asking Google for a sign-in code..."), Tone::Info);
     UpdateState();
 
     auto* const watcher = new QFutureWatcher<CloudSync::SignInResult>(this);
@@ -265,16 +308,16 @@ void ConfigureCloudSync::SignIn() {
         case CloudSync::SignInStatus::SignedIn:
             break;
         case CloudSync::SignInStatus::Denied:
-            account_status->setText(tr("You refused access to Google Drive."));
+            SetAccountStatus(tr("You refused access to Google Drive."), Tone::Warning);
             break;
         case CloudSync::SignInStatus::Expired:
-            account_status->setText(tr("The sign-in code expired. Sign in again."));
+            SetAccountStatus(tr("The sign-in code expired. Sign in again."), Tone::Warning);
             break;
         case CloudSync::SignInStatus::Cancelled:
             break;
         case CloudSync::SignInStatus::Failed:
-            account_status->setText(
-                tr("Sign-in failed: %1").arg(QString::fromStdString(result.error)));
+            SetAccountStatus(tr("Sign-in failed: %1").arg(QString::fromStdString(result.error)),
+                             Tone::Error);
             break;
         }
     });
@@ -291,9 +334,10 @@ void ConfigureCloudSync::SignIn() {
                             return;
                         }
                         self->user_code = code_text;
-                        self->account_status->setText(
+                        self->SetAccountStatus(
                             tr("Open %1 and enter the code %2 to let Lichii use Google Drive.")
-                                .arg(url, code_text));
+                                .arg(url, code_text),
+                            Tone::Info);
                         self->UpdateState();
                         QDesktopServices::openUrl(QUrl{url});
                     },
@@ -335,8 +379,11 @@ void ConfigureCloudSync::ImportClientSecret() {
         return;
     }
     UpdateState();
-    QMessageBox::information(this, tr("Cloud Sync"),
-                             tr("The OAuth client was imported. Sign in again to use it."));
+    QMessageBox box{QMessageBox::Information, tr("Cloud Sync"),
+                    tr("The OAuth client was imported. Sign in again to use it."), QMessageBox::Ok,
+                    this};
+    Spotlight::MarkSuccess(&box);
+    box.exec();
 }
 
 void ConfigureCloudSync::LoadRemoteProfiles() {
@@ -349,6 +396,7 @@ void ConfigureCloudSync::LoadRemoteProfiles() {
         load_remote->setEnabled(true);
         if (!profiles) {
             link_status->setText(tr("Could not reach Google Drive."));
+            emit Changed();
             return;
         }
         remote_profiles = *profiles;
@@ -416,6 +464,7 @@ void ConfigureCloudSync::UpdateState() {
     if (!signing_in) {
         account_status->setText(signed_in ? tr("Signed in to Google Drive.")
                                           : tr("Not signed in."));
+        account_tone = signed_in ? Tone::Success : Tone::Info;
     }
     if (const auto client = CloudSync::LoadClientCredentials()) {
         const QString id = QString::fromStdString(client->client_id);
@@ -449,4 +498,5 @@ void ConfigureCloudSync::UpdateState() {
     }
     sync_now->setEnabled(signed_in && enabled->isChecked() && !syncing);
     web_service->setEnabled(enabled->isChecked());
+    emit Changed();
 }

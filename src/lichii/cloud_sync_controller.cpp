@@ -22,6 +22,7 @@
 #include "core/core.h"
 #include "frontend_common/cloud_sync/google_auth.h"
 #include "lichii/cloud_sync_controller.h"
+#include "lichii/spotlight/dialog.h"
 #include "qt_common/qt_common.h"
 
 namespace CloudSync = FrontendCommon::CloudSync;
@@ -349,11 +350,14 @@ void CloudSyncController::Report(const QString& what, const CloudSync::SyncResul
                                .arg(result.pulled)
                                .arg(result.skipped));
         if (report_in_dialog) {
-            QMessageBox::information(window, tr("Cloud Sync"),
-                                     tr("Synced: %1 uploaded, %2 downloaded, %3 skipped.")
-                                         .arg(result.pushed)
-                                         .arg(result.pulled)
-                                         .arg(result.skipped));
+            QMessageBox box{QMessageBox::Information, tr("Cloud Sync"),
+                            tr("Synced: %1 uploaded, %2 downloaded, %3 skipped.")
+                                .arg(result.pushed)
+                                .arg(result.pulled)
+                                .arg(result.skipped),
+                            QMessageBox::Ok, window};
+            Spotlight::MarkSuccess(&box);
+            box.exec();
         }
         return;
     }

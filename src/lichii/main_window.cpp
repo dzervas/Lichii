@@ -1639,8 +1639,7 @@ void MainWindow::InitializeWidgets() {
     firmware_action->setEnabled(false);
     auto* multiplayer = session->addAction(tr("Multiplayer"), multiplayer_state,
                                            &MultiplayerState::OnOpenNetworkRoom);
-    // Cloud sync, beside the network status: a light blue cloud when on, a grey one when off or
-    // signed out, with when it last synced.
+    // Cloud sync, beside the network status, with when it last synced.
     cloud_sync_action = session->addAction(QString{}, this, [this] {
         if (FrontendCommon::CloudSync::SignedInSnapshot()) {
             Settings::values.cloud_sync_enabled.SetValue(
@@ -1650,8 +1649,9 @@ void MainWindow::InitializeWidgets() {
             OnConfigure();
         }
     });
-    cloud_sync_now_action = session->addAction(tr("Sync with Google Drive now"), this,
-                                               [this] { cloud_sync->SyncAll(); });
+    cloud_sync_now_action = session->addAction(
+        Spotlight::Icon(u"arrow-clockwise", Spotlight::Color::MenuInk, 16),
+        tr("Sync with Google Drive now"), this, [this] { cloud_sync->SyncAll(); });
     tas_action = session->addAction(QString{});
     tas_action->setEnabled(false);
     auto* message = session->addAction(tr("No recent messages"));
@@ -7604,19 +7604,11 @@ void MainWindow::UpdateCloudSyncButton() {
     const bool signed_in = CloudSync::SignedInSnapshot();
     const bool active = Settings::values.cloud_sync_enabled.GetValue() && signed_in;
 
-    // Lichii's grey cloud, tinted light blue when sync is on.
-    const QIcon cloud{QStringLiteral(":/lichii/icons/cloud.png")};
-    if (!active) {
-        cloud_sync_action->setIcon(cloud);
-    } else {
-        QPixmap pixmap = cloud.pixmap(QSize{16, 16}, devicePixelRatioF());
-        QPainter painter{&pixmap};
-        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        painter.fillRect(pixmap.rect(), QColor{0x7d, 0xd3, 0xfc});
-        painter.end();
-        cloud_sync_action->setIcon(QIcon{pixmap});
-    }
-    cloud_sync_now_action->setEnabled(active && cloud_sync && !cloud_sync->Busy());
+    // The menu's own ink when off or signed out, the info blue when sync is on.
+    cloud_sync_action->setIcon(Spotlight::Icon(
+        u"cloud-arrow-down", active ? Spotlight::Color::Info : Spotlight::Color::MenuInk, 16));
+    cloud_sync_now_action->setVisible(active);
+    cloud_sync_now_action->setEnabled(cloud_sync && !cloud_sync->Busy());
 
     if (!active) {
         cloud_sync_action->setText(signed_in ? tr("Google Drive sync is off")

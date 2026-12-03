@@ -753,7 +753,11 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_,
           [this] { return std::make_unique<ConfigureApplets>(system, nullptr, *builder, this); }},
       audio_tab{
           [this] { return std::make_unique<ConfigureAudio>(system, nullptr, *builder, this); }},
-      cloud_sync_tab{[this] { return std::make_unique<ConfigureCloudSync>(system, this); }},
+      cloud_sync_tab{[this] {
+          auto tab = std::make_unique<ConfigureCloudSync>(system, this);
+          tab->hide();
+          return tab;
+      }},
       cpu_tab{[this] { return std::make_unique<ConfigureCpu>(system, nullptr, *builder, this); }},
       debug_tab_tab{[this] { return std::make_unique<ConfigureDebugTab>(system, this); }},
       filesystem_tab{[this] { return std::make_unique<ConfigureFilesystem>(this); }},
@@ -1102,7 +1106,6 @@ void ConfigureDialog::BuildSettings() {
              {system_page, [this] { return filesystem_tab.get(); }, tr("Filesystem")},
              {system_page, [this] { return applets_tab.get(); }, tr("Applets")},
              {multiplayer, [this] { return network_tab.get(); }, tr("Network")},
-             {multiplayer, [this] { return cloud_sync_tab.get(); }, tr("Cloud Sync")},
              {multiplayer, [this] { return web_tab.get(); }, tr("Web")},
          }) {
         settings_page->AddPage(category, make, name);
@@ -1111,7 +1114,8 @@ void ConfigureDialog::BuildSettings() {
     using Spotlight::AdvancedSection;
     for (const auto& [category, text] : std::initializer_list<std::pair<int, QString>>{
              {general, tr("Advanced: diagnostics for bug reports, screenshots and resets.")},
-             {library, tr("Advanced: artwork sources, the list view and the metadata cache.")},
+             {library, tr("Advanced: artwork sources, the list view, the metadata cache and "
+                          "Google Drive profiles.")},
              {graphics, tr("Advanced: for troubleshooting a game or tuning performance. Each "
                            "section says when to touch it.")},
              {audio, tr("Set the host audio backend and the sound mode games see.")},
@@ -1256,6 +1260,13 @@ void ConfigureDialog::BuildSettings() {
                  QStringLiteral("show_size|%1").arg(tr("Size column")),
                  QStringLiteral("show_types|%1").arg(tr("Format column")),
                  QStringLiteral("show_play_time|%1").arg(tr("Play time column"))}},
+            AdvancedSection{tr("Google Drive"),
+                            tr("Drive profiles and the Google sign-in client"),
+                            0,
+                            {QStringLiteral("cloud_sync_web_service"),
+                             QStringLiteral("cloud_sync_local_profile"),
+                             QStringLiteral("cloud_sync_remote_profile"),
+                             QStringLiteral("cloud_sync_import_client")}},
         },
         {QStringLiteral("theme_combobox"), QStringLiteral("enable_screenshot_save_as"),
          QStringLiteral("screenshot_path_edit"), QStringLiteral("screenshot_path_button"),
@@ -1278,6 +1289,7 @@ void ConfigureDialog::BuildSettings() {
                                           tr("Reset metadata cache"), {},
                                           SettingsPage::BindButton(reset, tr("Reset")));
         }
+        BuildCloudSyncAdvanced(library);
     });
 
     settings_page->SetAdvancedSections(
@@ -1575,6 +1587,122 @@ void ConfigureDialog::BuildSettings() {
         }
     });
     settings_page->SetCategory(general);
+}
+
+void ConfigureDialog::BuildCloudSync(int library) {
+    auto* tab = cloud_sync_tab.get();
+    tab->Refresh();
+    const auto find = [tab](const char* name) {
+        return tab->findChild<QAbstractButton*>(QLatin1String(name));
+    };
+    auto* drive = settings_page->AddSection(library, tr("Google Drive"));
+    SettingsPage::AddRow(drive, tr("Sync saves and profiles"),
+                         tr("Saves download before a game starts and upload after it closes"),
+                         QStringLiteral("cloud-arrow-down"), Tints::Blue(),
+                         SettingsPage::BindToggle(find("cloud_sync_enabled")));
+
+    auto* state = new QWidget;
+    state->setProperty("spotlightTransparent", true);
+    auto* state_layout = new QVBoxLayout(state);
+    state_layout->setContentsMargins(14, 4, 14, 14);
+    state_layout->setSpacing(14);
+    auto* banner = new Spotlight::StatusBanner;
+    state_layout->addWidget(banner);
+    auto* actions = new QHBoxLayout;
+    actions->setSpacing(8);
+    auto* copy_code = SettingsPage::BindButton(find("cloud_sync_copy_code"), tr("Copy code"));
+    auto* sync_now = SettingsPage::BindButton(find("cloud_sync_now"), tr("Sync now"));
+    auto* sign_in = find("cloud_sync_sign_in");
+    sign_in->setProperty("spotlightBound", true);
+    auto* start = new Spotlight::PillButton(tr("Sign in with Google"), {},
+                                            Spotlight::PillButton::Kind::Accent);
+    auto* leave = SettingsPage::BindButton(find("cloud_sync_sign_out"), tr("Sign out"));
+    actions->addWidget(copy_code);
+    actions->addWidget(sync_now);
+    actions->addStretch();
+    actions->addWidget(start);
+    actions->addWidget(leave);
+    state_layout->addLayout(actions);
+    drive->addWidget(state);
+    connect(start, &QAbstractButton::clicked, sign_in, &QAbstractButton::click);
+
+    const auto refresh = [tab, banner, copy_code, sync_now, start, leave,
+                          code_source = find("cloud_sync_copy_code")] {
+        const bool signing_in = tab->SigningIn();
+        const bool signed_in = tab->SignedIn() && !signing_in;
+        Spotlight::StatusBanner::Tone tone = Spotlight::StatusBanner::Tone::Info;
+        switch (tab->AccountTone()) {
+        case ConfigureCloudSync::Tone::Success:
+            tone = Spotlight::StatusBanner::Tone::Success;
+            break;
+        case ConfigureCloudSync::Tone::Warning:
+            tone = Spotlight::StatusBanner::Tone::Warning;
+            break;
+        case ConfigureCloudSync::Tone::Error:
+            tone = Spotlight::StatusBanner::Tone::Error;
+            break;
+        case ConfigureCloudSync::Tone::Info:
+            break;
+        }
+        banner->Set(tab->AccountStatus(), tone);
+        start->setText(signing_in ? tr("Cancel sign-in") : tr("Sign in with Google"));
+        start->SetKind(signing_in ? Spotlight::PillButton::Kind::Control
+                                  : Spotlight::PillButton::Kind::Accent);
+        start->setVisible(!signed_in);
+        leave->setVisible(signed_in);
+        sync_now->setVisible(signed_in);
+        copy_code->setVisible(code_source->isVisibleTo(tab));
+    };
+    refresh();
+    connect(tab, &ConfigureCloudSync::Changed, state, refresh);
+}
+
+void ConfigureDialog::BuildCloudSyncAdvanced(int library) {
+    auto* tab = cloud_sync_tab.get();
+    if (auto* web_service =
+            tab->findChild<QAbstractButton*>(QStringLiteral("cloud_sync_web_service"))) {
+        settings_page->AddAdvancedRow(
+            library, QStringLiteral("cloud_sync_web_service"),
+            tr("Sync the web service login"),
+            tr("Your own username and token, on Sync now. Not the default \"Eden\" login"),
+            SettingsPage::BindToggle(web_service));
+    }
+    auto* local = tab->findChild<QComboBox*>(QStringLiteral("cloud_sync_local_profile"));
+    auto* remote = tab->findChild<QComboBox*>(QStringLiteral("cloud_sync_remote_profile"));
+    auto* load = tab->findChild<QAbstractButton*>(QStringLiteral("cloud_sync_load_remote"));
+    auto* link = tab->findChild<QAbstractButton*>(QStringLiteral("cloud_sync_link"));
+    if (local != nullptr && remote != nullptr && load != nullptr && link != nullptr) {
+        settings_page->AddAdvancedRow(library, QStringLiteral("cloud_sync_local_profile"),
+                                      tr("Profile on this device"),
+                                      tr("Can sync as a Drive profile made on another device"),
+                                      SettingsPage::BindCombo(local));
+        auto* control = new QWidget;
+        auto* layout = new QHBoxLayout(control);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(8);
+        layout->addWidget(SettingsPage::BindCombo(remote));
+        layout->addWidget(SettingsPage::BindButton(load, tr("Load from Drive")));
+        layout->addWidget(SettingsPage::BindButton(link, tr("Link")));
+        if (auto* status = settings_page->AddAdvancedRow(
+                library, QStringLiteral("cloud_sync_remote_profile"), tr("Syncs as"),
+                tab->LinkStatus(), control)) {
+            connect(tab, &ConfigureCloudSync::Changed, status,
+                    [tab, status] { status->setText(tab->LinkStatus()); });
+        }
+    }
+    if (auto* import =
+            tab->findChild<QAbstractButton*>(QStringLiteral("cloud_sync_import_client"))) {
+        auto* button = SettingsPage::BindButton(import, tr("Import"));
+        button->setToolTip(tr("Sign in through your own Google Cloud OAuth client (type \"TVs "
+                              "and Limited Input devices\") instead of the one built into "
+                              "Lichii. Select its client_secret.json."));
+        if (auto* status = settings_page->AddAdvancedRow(
+                library, QStringLiteral("cloud_sync_import_client"),
+                tr("Google sign-in client"), tab->ClientStatus(), button)) {
+            connect(tab, &ConfigureCloudSync::Changed, status,
+                    [tab, status] { status->setText(tab->ClientStatus()); });
+        }
+    }
 }
 
 void ConfigureDialog::BuildSystem(int system_page) {
@@ -2152,6 +2280,7 @@ void ConfigureDialog::BuildLibrary(int library) {
     }
     connect(external_model, &QAbstractItemModel::modelReset, external_rows->parentWidget(),
             rebuild_external);
+    BuildCloudSync(library);
     settings_page->AddBlock(library,
                             SettingsPage::Note(tr("Removing a folder does not delete its files.")),
                             tr("Removing a folder"));

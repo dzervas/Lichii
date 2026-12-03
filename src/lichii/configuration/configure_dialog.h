@@ -120,6 +120,9 @@ private:
     void BuildGraphics(int graphics);
     void BuildControls(int category, int shortcuts);
     void BuildShortcuts(int shortcuts);
+    // Google Drive sync: the Everyday section and its Advanced rows, bound to cloud_sync_tab.
+    void BuildCloudSync(int library);
+    void BuildCloudSyncAdvanced(int library);
     void BuildSystem(int system_page);
     void BuildProfiles(int profiles);
     void RebuildProfiles();
