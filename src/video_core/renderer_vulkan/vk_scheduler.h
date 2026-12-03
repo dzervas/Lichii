@@ -256,7 +256,7 @@ public:
         }
         if (uploads_pending) {
             // Pending uploads precede every other recorded command, including upload-buffer work.
-            FlushUploads();
+            FlushUploads(location);
         }
         ++record_serial;
         if (Common::DkbFrameTrace::GpuSitesEnabled()) {
@@ -289,6 +289,11 @@ public:
     }
     /// Counts a flush skipped because nothing was recorded (GPU profile).
     static void CountSkippedFlush();
+    /// Counts buffer copies recorded into the frame's command buffer, by site (GPU profile).
+    static void CountCopy(u64 copies = 1,
+                          std::source_location location = std::source_location::current());
+    /// Counts an upload that waits in the batch until the next recorded command (GPU profile).
+    static void CountBatchedUpload(std::source_location location);
 
     /// Whether the recording thread submitted `tick` within 20 ms.
     [[nodiscard]] bool WaitForSubmission(u64 tick) const {
@@ -305,6 +310,11 @@ public:
     /// Returns the current command buffer tick.
     [[nodiscard]] u64 CurrentTick() const noexcept {
         return master_semaphore->CurrentTick();
+    }
+
+    /// Returns the last tick the GPU is known to have reached.
+    [[nodiscard]] u64 KnownGpuTick() const noexcept {
+        return master_semaphore->KnownGpuTick();
     }
 
     /// Changes whenever recorded command buffer state may have been reset (InvalidateState, the
@@ -342,7 +352,7 @@ public:
         double trace_requested_ms{};
         double trace_sleep_ms{};
         double trace_slept_ms{};
-        if (Settings::values.use_speed_limit.GetValue() && target_fps > 0.0) {
+        if (Settings::SpeedLimitEnabled() && target_fps > 0.0) {
             auto now = std::chrono::steady_clock::now();
             if (const auto paced = frame_pacer.Next(now, target_fps, game_frame_presents)) {
                 const auto target_time = *paced;
@@ -379,7 +389,7 @@ public:
                          "cpu_wait_wall_ms={:.3f} pace_requested_ms={:.3f} "
                          "sleep_requested_ms={:.3f} sleep_actual_wall_ms={:.3f} "
                          "pace_actual_wall_ms={:.3f}",
-                         target_fps, Settings::values.use_speed_limit.GetValue(), may_flush,
+                         target_fps, Settings::SpeedLimitEnabled(), may_flush,
                          std::chrono::duration<double, std::milli>(trace_waited - trace_start).count(),
                          trace_requested_ms, trace_sleep_ms, trace_slept_ms,
                          std::chrono::duration<double, std::milli>(end - trace_waited).count());
@@ -566,7 +576,8 @@ private:
     std::unique_ptr<UploadBatch> upload_batch;
     bool uploads_pending{};
     /// Records pending uploads before another command, worker handoff, or submission tick.
-    void FlushUploads();
+    /// Records the batched uploads. `location` is the command that needs them first.
+    void FlushUploads(std::source_location location = std::source_location::current());
 
     vk::QueryPool trace_query_pool;
     static constexpr u32 TraceMaxSubmissions = 512;

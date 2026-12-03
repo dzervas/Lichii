@@ -11,7 +11,6 @@
 #include "common/logging.h"
 #include "common/settings.h"
 #include "core/core.h"
-#include "core/crypto/key_manager.h"
 #include "qt_common/config/uisettings.h"
 #include "ui_configure_debug.h"
 #include "lichii/configuration/configure_debug.h"
@@ -144,11 +143,14 @@ void ConfigureDebug::ApplyConfiguration() {
     Settings::values.gpu_log_level =
         static_cast<Settings::GpuLogLevel>(ui->gpu_log_level->currentIndex());
     Settings::values.gpu_log_shader_dumps = ui->gpu_log_shader_dumps->isChecked();
+    ApplyRuntimeState();
+}
+
+void ConfigureDebug::ApplyRuntimeState() {
     Debugger::ToggleConsole();
     Common::Log::Filter filter;
     filter.ParseFilterString(Settings::values.log_filter.GetValue());
     Common::Log::SetGlobalFilter(filter);
-    Core::Crypto::KeyManager::Instance().ReloadKeys();
 }
 
 void ConfigureDebug::changeEvent(QEvent* event) {
