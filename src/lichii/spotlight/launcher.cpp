@@ -88,8 +88,11 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
 
     auto* more = new Menu(this);
     more->AddSharedMenu(actions.tools, Icon(u"wrench", Color::MenuInk, 16));
+    more->addAction(actions.cloud_sync);
     more->AddSharedMenu(actions.multiplayer, Icon(u"users", Color::MenuInk, 16));
     more->AddSharedMenu(actions.help, Icon(u"question", Color::MenuInk, 16));
+    more->setToolTipsVisible(true);
+    connect(more, &QMenu::aboutToShow, this, &Launcher::MoreMenuAboutToShow);
     if constexpr (HiddenMenuBar) {
         more->addSeparator();
         pin_menu->setCheckable(true);

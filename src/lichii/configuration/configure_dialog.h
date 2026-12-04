@@ -123,6 +123,8 @@ private:
     // Google Drive sync: the Everyday section and its Advanced rows, bound to cloud_sync_tab.
     void BuildCloudSync(int library);
     void BuildCloudSyncAdvanced(int library);
+    // Sign in, sign out, Sync now and Copy code, shown as the account state allows.
+    QWidget* CloudSyncButtons();
     void BuildSystem(int system_page);
     void BuildProfiles(int profiles);
     void RebuildProfiles();

@@ -60,6 +60,9 @@ public:
     void SyncTitle(const FrontendCommon::CloudSync::Title& title);
     // Syncs the profiles (unless a game runs) and every game's saves, in the background.
     void SyncAll();
+    // Signs in to Google in a dialog that shows the code to enter, and turns sync on once signed
+    // in. Brings the dialog forward while a sign-in runs.
+    void SignIn();
 
     // Answers the open conflict questions with Skip, lets the syncs still running finish for a
     // while, then stops them and waits for them. For the main window to call while closing.
@@ -96,4 +99,7 @@ private:
     std::vector<QFuture<FrontendCommon::CloudSync::SyncResult>> futures;
     // The open conflict questions, for Shutdown to answer.
     std::vector<std::pair<QPointer<QMessageBox>, Answer>> prompts;
+    // The sign-in SignIn shows, for Shutdown to stop.
+    QPointer<QMessageBox> sign_in_box;
+    std::stop_source sign_in_stop;
 };

@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QEventLoop>
 #include <QFutureWatcher>
 #include <QLocale>
@@ -15,6 +16,7 @@
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QTimer>
+#include <QUrl>
 #include <QWidget>
 #include <QtConcurrent/QtConcurrent>
 
@@ -63,6 +65,10 @@ CloudSyncController::~CloudSyncController() {
 
 void CloudSyncController::Shutdown() {
     closing = true;
+    sign_in_stop.request_stop();
+    if (sign_in_box) {
+        sign_in_box->close();
+    }
     // Answered first: a sync waiting for an answer would keep the wait below from ending.
     // Taken out first: a closed box's finished handler erases from prompts.
     const auto open_prompts = std::exchange(prompts, {});
@@ -310,6 +316,90 @@ void CloudSyncController::SyncAll() {
                                       token, web_service);
         },
         true);
+}
+
+void CloudSyncController::SignIn() {
+    if (closing) {
+        return;
+    }
+    if (sign_in_box) {
+        sign_in_box->raise();
+        sign_in_box->activateWindow();
+        return;
+    }
+    sign_in_stop = std::stop_source{};
+    auto* const box =
+        new QMessageBox(QMessageBox::Information, tr("Google Drive"),
+                        tr("Asking Google for a sign-in code..."), QMessageBox::Cancel, window);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    sign_in_box = box;
+    // Closing the dialog, by Cancel or otherwise, stops the sign-in.
+    connect(box, &QMessageBox::finished, this, [stop = sign_in_stop]() mutable {
+        stop.request_stop();
+    });
+
+    auto* const watcher = new QFutureWatcher<CloudSync::SignInResult>(this);
+    connect(watcher, &QFutureWatcher<CloudSync::SignInResult>::finished, this, [this, watcher] {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        if (sign_in_box) {
+            sign_in_box->close();
+        }
+        if (closing) {
+            return;
+        }
+        switch (result.status) {
+        case CloudSync::SignInStatus::SignedIn: {
+            Settings::values.cloud_sync_enabled.SetValue(true);
+            emit SettingsChanged();
+            emit StatusMessage(tr("Signed in to Google Drive."));
+            QMessageBox done{QMessageBox::Information, tr("Google Drive"),
+                             tr("Signed in to Google Drive. Saves now sync before a game starts "
+                                "and after it closes."),
+                             QMessageBox::Ok, window};
+            Spotlight::MarkSuccess(&done);
+            done.exec();
+            break;
+        }
+        case CloudSync::SignInStatus::Denied:
+            QMessageBox::warning(window, tr("Google Drive"),
+                                 tr("You refused access to Google Drive."));
+            break;
+        case CloudSync::SignInStatus::Expired:
+            QMessageBox::warning(window, tr("Google Drive"),
+                                 tr("The sign-in code expired. Sign in again."));
+            break;
+        case CloudSync::SignInStatus::Cancelled:
+            break;
+        case CloudSync::SignInStatus::Failed:
+            QMessageBox::warning(
+                window, tr("Google Drive"),
+                tr("Sign-in failed: %1").arg(QString::fromStdString(result.error)));
+            break;
+        }
+    });
+    const QPointer<QMessageBox> label{box};
+    watcher->setFuture(QtConcurrent::run([label, stop = sign_in_stop.get_token()] {
+        return CloudSync::SignIn(
+            [label, stop](const CloudSync::DeviceCode& code) {
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(),
+                    [label, stop, url = QString::fromStdString(code.verification_url),
+                     code_text = QString::fromStdString(code.user_code)] {
+                        if (!label || stop.stop_requested()) {
+                            return;
+                        }
+                        label->setText(
+                            tr("Open %1 and enter the code %2 to let Lichii use Google Drive.")
+                                .arg(url, code_text));
+                        QDesktopServices::openUrl(QUrl{url});
+                    },
+                    Qt::QueuedConnection);
+            },
+            stop);
+    }));
+    box->show();
 }
 
 void CloudSyncController::RunInBackground(const QString& what, Work work, bool report_in_dialog) {

@@ -1263,7 +1263,9 @@ void ConfigureDialog::BuildSettings() {
             AdvancedSection{tr("Google Drive"),
                             tr("Drive profiles and the Google sign-in client"),
                             0,
-                            {QStringLiteral("cloud_sync_web_service"),
+                            {QStringLiteral("cloud_sync_enabled"),
+                             QStringLiteral("cloud_sync_account"),
+                             QStringLiteral("cloud_sync_web_service"),
                              QStringLiteral("cloud_sync_local_profile"),
                              QStringLiteral("cloud_sync_remote_profile"),
                              QStringLiteral("cloud_sync_import_client")}},
@@ -1608,28 +1610,10 @@ void ConfigureDialog::BuildCloudSync(int library) {
     state_layout->setSpacing(14);
     auto* banner = new Spotlight::StatusBanner;
     state_layout->addWidget(banner);
-    auto* actions = new QHBoxLayout;
-    actions->setSpacing(8);
-    auto* copy_code = SettingsPage::BindButton(find("cloud_sync_copy_code"), tr("Copy code"));
-    auto* sync_now = SettingsPage::BindButton(find("cloud_sync_now"), tr("Sync now"));
-    auto* sign_in = find("cloud_sync_sign_in");
-    sign_in->setProperty("spotlightBound", true);
-    auto* start = new Spotlight::PillButton(tr("Sign in with Google"), {},
-                                            Spotlight::PillButton::Kind::Accent);
-    auto* leave = SettingsPage::BindButton(find("cloud_sync_sign_out"), tr("Sign out"));
-    actions->addWidget(copy_code);
-    actions->addWidget(sync_now);
-    actions->addStretch();
-    actions->addWidget(start);
-    actions->addWidget(leave);
-    state_layout->addLayout(actions);
+    state_layout->addWidget(CloudSyncButtons());
     drive->addWidget(state);
-    connect(start, &QAbstractButton::clicked, sign_in, &QAbstractButton::click);
 
-    const auto refresh = [tab, banner, copy_code, sync_now, start, leave,
-                          code_source = find("cloud_sync_copy_code")] {
-        const bool signing_in = tab->SigningIn();
-        const bool signed_in = tab->SignedIn() && !signing_in;
+    const auto refresh = [tab, banner] {
         Spotlight::StatusBanner::Tone tone = Spotlight::StatusBanner::Tone::Info;
         switch (tab->AccountTone()) {
         case ConfigureCloudSync::Tone::Success:
@@ -1645,6 +1629,38 @@ void ConfigureDialog::BuildCloudSync(int library) {
             break;
         }
         banner->Set(tab->AccountStatus(), tone);
+    };
+    refresh();
+    connect(tab, &ConfigureCloudSync::Changed, state, refresh);
+}
+
+QWidget* ConfigureDialog::CloudSyncButtons() {
+    auto* tab = cloud_sync_tab.get();
+    const auto find = [tab](const char* name) {
+        return tab->findChild<QAbstractButton*>(QLatin1String(name));
+    };
+    auto* buttons = new QWidget;
+    auto* actions = new QHBoxLayout(buttons);
+    actions->setContentsMargins(0, 0, 0, 0);
+    actions->setSpacing(8);
+    auto* copy_code = SettingsPage::BindButton(find("cloud_sync_copy_code"), tr("Copy code"));
+    auto* sync_now = SettingsPage::BindButton(find("cloud_sync_now"), tr("Sync now"));
+    auto* sign_in = find("cloud_sync_sign_in");
+    sign_in->setProperty("spotlightBound", true);
+    auto* start = new Spotlight::PillButton(tr("Sign in with Google"), {},
+                                            Spotlight::PillButton::Kind::Accent);
+    auto* leave = SettingsPage::BindButton(find("cloud_sync_sign_out"), tr("Sign out"));
+    actions->addWidget(copy_code);
+    actions->addWidget(sync_now);
+    actions->addStretch();
+    actions->addWidget(start);
+    actions->addWidget(leave);
+    connect(start, &QAbstractButton::clicked, sign_in, &QAbstractButton::click);
+
+    const auto refresh = [tab, copy_code, sync_now, start, leave,
+                          code_source = find("cloud_sync_copy_code")] {
+        const bool signing_in = tab->SigningIn();
+        const bool signed_in = tab->SignedIn() && !signing_in;
         start->setText(signing_in ? tr("Cancel sign-in") : tr("Sign in with Google"));
         start->SetKind(signing_in ? Spotlight::PillButton::Kind::Control
                                   : Spotlight::PillButton::Kind::Accent);
@@ -1654,11 +1670,25 @@ void ConfigureDialog::BuildCloudSync(int library) {
         copy_code->setVisible(code_source->isVisibleTo(tab));
     };
     refresh();
-    connect(tab, &ConfigureCloudSync::Changed, state, refresh);
+    connect(tab, &ConfigureCloudSync::Changed, buttons, refresh);
+    return buttons;
 }
 
 void ConfigureDialog::BuildCloudSyncAdvanced(int library) {
     auto* tab = cloud_sync_tab.get();
+    // The Everyday rows are hidden in this view, so signing in has to work from here too.
+    if (auto* enabled = tab->findChild<QAbstractButton*>(QStringLiteral("cloud_sync_enabled"))) {
+        settings_page->AddAdvancedRow(
+            library, QStringLiteral("cloud_sync_enabled"), tr("Sync saves and profiles"),
+            tr("Saves download before a game starts and upload after it closes"),
+            SettingsPage::BindToggle(enabled));
+    }
+    if (auto* status = settings_page->AddAdvancedRow(library, QStringLiteral("cloud_sync_account"),
+                                                     tr("Google account"), tab->AccountStatus(),
+                                                     CloudSyncButtons())) {
+        connect(tab, &ConfigureCloudSync::Changed, status,
+                [tab, status] { status->setText(tab->AccountStatus()); });
+    }
     if (auto* web_service =
             tab->findChild<QAbstractButton*>(QStringLiteral("cloud_sync_web_service"))) {
         settings_page->AddAdvancedRow(

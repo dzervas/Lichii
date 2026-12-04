@@ -660,6 +660,8 @@ private:
     QAction* slow_action = nullptr;
     QAction* cloud_sync_action = nullptr;
     QAction* cloud_sync_now_action = nullptr;
+    // In the launcher's menu: signs in, or syncs now.
+    QAction* launcher_cloud_sync_action = nullptr;
     QString frame_gen_status_text;
     QString session_status_text;
     bool ingame_fullscreen = false;

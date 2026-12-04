@@ -1307,6 +1307,16 @@ void MainWindow::InitializeWidgets() {
     game_list = new GameList(QtCommon::vfs, QtCommon::provider.get(), *play_time_manager,
                              *QtCommon::system, this);
     game_list_placeholder = new GameListPlaceholder(this);
+    launcher_cloud_sync_action = new QAction(this);
+    connect(launcher_cloud_sync_action, &QAction::triggered, this, [this] {
+        if (!FrontendCommon::CloudSync::SignedInSnapshot()) {
+            cloud_sync->SignIn();
+            return;
+        }
+        Settings::values.cloud_sync_enabled.SetValue(true);
+        cloud_sync->SyncAll();
+        UpdateCloudSyncButton();
+    });
     ui->menu_View->removeAction(ui->action_Show_Filter_Bar);
     ui->action_Show_Filter_Bar->setCheckable(false);
     launcher = new Spotlight::Launcher(this, game_list, game_list_placeholder, running_title_bar,
@@ -1320,11 +1330,14 @@ void MainWindow::InitializeWidgets() {
                                         .list = ui->action_Tree_View,
                                         .artwork_size = ui->menuGame_Icon_Size,
                                         .tools = ui->menu_Tools,
+                                        .cloud_sync = launcher_cloud_sync_action,
                                         .multiplayer = ui->menu_Multiplayer,
                                         .help = ui->menu_Help},
                                        content);
     ui->horizontalLayout->addWidget(launcher);
     connect(launcher, &Spotlight::Launcher::RescanRequested, this, &MainWindow::OnGameListRefresh);
+    connect(launcher, &Spotlight::Launcher::MoreMenuAboutToShow, this,
+            &MainWindow::UpdateCloudSyncButton);
     connect(game_list, &GameList::OpenGameModsRequested, this,
             [this](u64 title_id, const std::string& file_name) {
                 QSet<QString> store_toggled;
@@ -7603,22 +7616,30 @@ void MainWindow::UpdateCloudSyncButton() {
     namespace CloudSync = FrontendCommon::CloudSync;
     const bool signed_in = CloudSync::SignedInSnapshot();
     const bool active = Settings::values.cloud_sync_enabled.GetValue() && signed_in;
+    const bool busy = cloud_sync && cloud_sync->Busy();
 
     // The menu's own ink when off or signed out, the info blue when sync is on.
-    cloud_sync_action->setIcon(Spotlight::Icon(
-        u"cloud-arrow-down", active ? Spotlight::Color::Info : Spotlight::Color::MenuInk, 16));
+    const QIcon icon = Spotlight::Icon(
+        u"cloud-arrow-down", active ? Spotlight::Color::Info : Spotlight::Color::MenuInk, 16);
+    cloud_sync_action->setIcon(icon);
+    launcher_cloud_sync_action->setIcon(icon);
+    launcher_cloud_sync_action->setEnabled(cloud_sync && !busy);
     cloud_sync_now_action->setVisible(active);
-    cloud_sync_now_action->setEnabled(cloud_sync && !cloud_sync->Busy());
+    cloud_sync_now_action->setEnabled(cloud_sync && !busy);
 
     if (!active) {
-        cloud_sync_action->setText(signed_in ? tr("Google Drive sync is off")
-                                             : tr("Not signed in to Google Drive"));
+        const QString status = signed_in ? tr("Google Drive sync is off")
+                                         : tr("Not signed in to Google Drive");
+        cloud_sync_action->setText(status);
         cloud_sync_action->setToolTip(signed_in ? tr("Click to turn it on.")
                                                 : tr("Click to set up cloud sync."));
+        launcher_cloud_sync_action->setText(status);
+        launcher_cloud_sync_action->setToolTip(signed_in ? tr("Click to turn it on and sync now.")
+                                                         : tr("Click to sign in."));
         return;
     }
     QString status;
-    if (cloud_sync && cloud_sync->Busy()) {
+    if (busy) {
         status = tr("Syncing with Google Drive...");
     } else if (const auto last = CloudSync::LastSyncTime(); !last) {
         status = tr("Not synced with Google Drive yet");
@@ -7638,6 +7659,8 @@ void MainWindow::UpdateCloudSyncButton() {
     }
     cloud_sync_action->setText(status);
     cloud_sync_action->setToolTip(tr("Click to turn sync off."));
+    launcher_cloud_sync_action->setText(status);
+    launcher_cloud_sync_action->setToolTip(tr("Click to sync now."));
 }
 
 // TODO(crueter): Use this for game list stuff
