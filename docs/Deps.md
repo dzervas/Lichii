@@ -231,7 +231,7 @@ Yes, `nlohmann-json` is just named `json-c++`. Why?
 <details>
 <summary>NixOS</summary>
 
-A convenience script is provided on the root of this project [shell.nix](../shell.nix). Run the usual `nix-shell`.
+A [devenv](https://devenv.sh) environment is provided on the root of this project ([devenv.nix](../devenv.nix)). Run `devenv shell`.
 
 If you're going for a pure build (i.e no downloaded deps), use `-DLICHII_USE_CPM=ON -DCPMUTIL_FORCE_SYSTEM=ON`.
 

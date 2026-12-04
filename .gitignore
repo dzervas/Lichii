@@ -70,3 +70,9 @@ externals/generated
 
 # Python bytecode
 __pycache__/
+
+# devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+.direnv
